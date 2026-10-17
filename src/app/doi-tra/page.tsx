@@ -195,7 +195,7 @@ export default function DoiTraPage() {
     if (found) {
       setScanMsg({ type: "ok", text: `✅ Tìm thấy: ${found.tenKhach || found.maDoiTra} — ${found.maVanDon}` });
       setScannedId(found.id);
-      setScanHistory(prev => [{ mvd, status: "ok", tenKhach: found.tenKhach || found.maDoiTra, ts: Date.now() }, ...prev].slice(0, 200));
+      setScanHistory(prev => [{ mvd, status: "ok" as const, tenKhach: found.tenKhach || found.maDoiTra, ts: Date.now() }, ...prev].slice(0, 200));
       // Ghi ngayGui vào DB khi scan xác nhận
       fetch(`/api/doi-tra/${found.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ setNgayGui: true }) })
         .then(r => r.json()).then(updated => {
@@ -204,7 +204,7 @@ export default function DoiTraPage() {
     } else {
       setScanMsg({ type: "err", text: `Không tìm thấy mã vận đơn: ${mvd}` });
       setScannedId(null);
-      setScanHistory(prev => [{ mvd, status: "err", tenKhach: "", ts: Date.now() }, ...prev].slice(0, 200));
+      setScanHistory(prev => [{ mvd, status: "err" as const, tenKhach: "", ts: Date.now() }, ...prev].slice(0, 200));
     }
     setTimeout(() => setScanMsg(null), 4000);
   }, [records]);

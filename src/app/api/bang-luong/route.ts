@@ -47,15 +47,19 @@ export async function GET(req: NextRequest) {
     // soNgayLvThang giữ lại để hiển thị (= soNgayT2T7, đổi tên để tương thích response cũ)
     const soNgayLvThang = soNgayT2T7;
 
-    const nhanViens = await prisma.nhanVien.findMany({
-      where: {
-        active: true,
-        OR: [
-          { ngayNghiViec: null },
-          { ngayNghiViec: { gte: start } },
-        ],
-      },
-      orderBy: { ten: "asc" },
+    // ngayNghiViec không có trong Prisma schema (thêm qua raw SQL) → lọc bằng raw SQL,
+    // giống cách /api/cham-cong/load và /api/cham-cong/nhan-vien đã làm.
+    const monthStart = `${thang}-01`;
+    const nghiRaw = await prisma.$queryRawUnsafe<{ id: string; ngayNghiViec: string | null }[]>(
+      `SELECT "id","ngayNghiViec" FROM "NhanVien"`
+    ).catch(() => [] as { id: string; ngayNghiViec: string | null }[]);
+    const nghiMap = new Map(nghiRaw.map(r => [r.id, r.ngayNghiViec]));
+
+    const allNhanViens = await prisma.nhanVien.findMany({ orderBy: { ten: "asc" } });
+    const nhanViens = allNhanViens.filter(nv => {
+      if (nv.active) return true;
+      const ngayNghi = nghiMap.get(nv.id);
+      return ngayNghi != null && ngayNghi >= monthStart;
     });
 
     const chamCongs = await prisma.chamCong.findMany({
