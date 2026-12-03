@@ -2,11 +2,10 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { signToken, SessionUser } from "@/lib/auth";
+import { signToken, sessionSeconds, SessionUser } from "@/lib/auth";
 
 const MAX_ATTEMPTS    = 5;
 const LOCK_MINUTES    = 15;
-const SESSION_SECONDS = 60 * 60 * 8; // 8 giờ
 
 // Đảm bảo các cột bảo mật + bảng log tồn tại (chạy mỗi request — IF NOT EXISTS nên an toàn)
 async function ensureSecuritySchema() {
@@ -56,7 +55,7 @@ export async function POST(req: NextRequest) {
         const token = await signToken(sessionUser);
         await logLogin(null, email, ip, true, "fallback");
         const res = NextResponse.json({ ok: true, name: "Admin", role: "admin" });
-        res.cookies.set("auth_session", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: SESSION_SECONDS, path: "/" });
+        res.cookies.set("auth_session", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: sessionSeconds("admin"), path: "/" });
         return res;
       }
       await logLogin(null, email, ip, false, "user_not_found");
@@ -121,7 +120,7 @@ export async function POST(req: NextRequest) {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: SESSION_SECONDS,
+      maxAge: sessionSeconds(user.role),
       path: "/",
     });
     return res;
@@ -134,7 +133,7 @@ export async function POST(req: NextRequest) {
       const sessionUser: SessionUser = { id: "admin_fallback", email: validEmail, name: "Admin", role: "admin" };
       const token = await signToken(sessionUser);
       const res = NextResponse.json({ ok: true, name: "Admin", role: "admin" });
-      res.cookies.set("auth_session", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: SESSION_SECONDS, path: "/" });
+      res.cookies.set("auth_session", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: sessionSeconds("admin"), path: "/" });
       return res;
     }
     return NextResponse.json({ error: "Sai tài khoản hoặc mật khẩu" }, { status: 401 });

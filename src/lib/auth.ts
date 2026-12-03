@@ -40,10 +40,15 @@ const getSecret = () => {
   return new TextEncoder().encode(s);
 };
 
+// Admin: 7 ngày mới phải đăng nhập lại. Tài khoản khác: 8 giờ.
+export function sessionSeconds(role: string): number {
+  return role === "admin" ? 60 * 60 * 24 * 7 : 60 * 60 * 8;
+}
+
 export async function signToken(user: SessionUser): Promise<string> {
   return new SignJWT({ ...user })
     .setProtectedHeader({ alg: "HS256" })
-    .setExpirationTime("8h")
+    .setExpirationTime(`${sessionSeconds(user.role)}s`)
     .sign(getSecret());
 }
 
