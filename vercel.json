@@ -7,10 +7,14 @@
     },
     {
       "path": "/api/cron/sync-nhanh",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/sync-nhanh?force=1",
       "schedule": "0 0 * * *"
     },
     {
-      "path": "/api/cron/sync-nhanh",
+      "path": "/api/cron/sync-nhanh?force=1",
       "schedule": "0 5 * * *"
     }
   ]
