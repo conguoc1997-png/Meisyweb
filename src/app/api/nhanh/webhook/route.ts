@@ -1,38 +1,27 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 
-// Nhanh.vn gửi webhook khi có đơn hàng / thay đổi tồn kho
-// → tự động trigger sync-products
-
-async function triggerSync() {
-  try {
-    const base = process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : "http://localhost:3000";
-
-    const res = await fetch(`${base}/api/nhanh/sync-products`, { method: "POST" });
-    const data = await res.json() as { message?: string; error?: string };
-    console.log("[Nhanh Webhook] Sync triggered:", data.message ?? data.error);
-  } catch (e) {
-    console.error("[Nhanh Webhook] Sync failed:", e);
-  }
+// Nhanh.vn gửi webhook khi có đơn hàng / thay đổi tồn kho.
+// Webhook KHÔNG sync trực tiếp (rất tốn CPU) — chỉ đánh dấu "có thay đổi".
+// Cron /api/cron/sync-nhanh (mỗi 5 phút) thấy dấu này thì mới sync 1 lần.
+async function markDirty() {
+  const nowIso = new Date().toISOString();
+  await prisma.appSettings.upsert({
+    where: { key: "nhanh_dirty" },
+    update: { value: nowIso },
+    create: { key: "nhanh_dirty", value: nowIso },
+  });
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.text();
     console.log("[Nhanh Webhook] Event received:", body.slice(0, 200));
-
-    // Trigger sync ngay (không await để trả về nhanh cho Nhanh.vn)
-    // Nhanh.vn yêu cầu response trong vài giây, sync có thể lâu hơn
-    triggerSync().catch(console.error);
-
+    await markDirty();
   } catch (e) {
     console.error("[Nhanh Webhook] Error:", e);
   }
-
   // Luôn trả 200 để Nhanh.vn không retry
   return NextResponse.json({ success: true }, { status: 200 });
 }

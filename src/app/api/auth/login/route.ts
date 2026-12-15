@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { once } from "@/lib/once";
 import bcrypt from "bcryptjs";
 import { signToken, SessionUser } from "@/lib/auth";
 
@@ -10,6 +11,7 @@ const SESSION_SECONDS = 60 * 60 * 8; // 8 giờ
 
 // Đảm bảo các cột bảo mật + bảng log tồn tại (chạy mỗi request — IF NOT EXISTS nên an toàn)
 async function ensureSecuritySchema() {
+  return once("login-security-ddl", async () => {
   await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "loginAttempts" INT DEFAULT 0`).catch(() => {});
   await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "lockedUntil" TIMESTAMPTZ`).catch(() => {});
   await prisma.$executeRawUnsafe(`
@@ -23,6 +25,7 @@ async function ensureSecuritySchema() {
       "createdAt" TIMESTAMPTZ DEFAULT NOW()
     )
   `).catch(() => {});
+  });
 }
 
 async function logLogin(userId: string | null, email: string, ip: string, success: boolean, reason?: string) {

@@ -1,15 +1,18 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { once } from "@/lib/once";
 
 export async function GET() {
   try {
     // Đảm bảo các cột extra tồn tại (idempotent, an toàn khi chạy nhiều lần)
-    await Promise.all([
-      prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "spChaId" TEXT`),
-      prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTrenDuong" INTEGER NOT NULL DEFAULT 0`),
-      prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTamGiu" INTEGER NOT NULL DEFAULT 0`),
-    ]).catch(() => {});
+    await once("san-pham-cols", async () => {
+      await Promise.all([
+        prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "spChaId" TEXT`),
+        prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTrenDuong" INTEGER NOT NULL DEFAULT 0`),
+        prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTamGiu" INTEGER NOT NULL DEFAULT 0`),
+      ]);
+    }).catch(() => {});
 
     const sanPhams = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
       `SELECT s.*,

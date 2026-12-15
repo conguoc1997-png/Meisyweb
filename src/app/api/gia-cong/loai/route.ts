@@ -1,9 +1,11 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { once } from "@/lib/once";
 
 /* Tự tạo bảng nếu chưa có (không cần prisma db push) */
 async function ensureTable() {
+  return once("gia-cong-loai-ddl", async () => {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "GiaCongLoai" (
       id          TEXT        PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -15,6 +17,7 @@ async function ensureTable() {
       "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `);
+  });
 }
 
 export async function GET() {

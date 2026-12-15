@@ -6,6 +6,9 @@ const PUBLIC_PAGES = ["/login", "/checkin", "/lich-di-lam"];
 const PUBLIC_API   = [
   "/api/auth/login", "/api/auth/logout", "/api/auth/me",
   "/api/checkin",
+  // Gọi từ hệ thống ngoài (Nhanh.vn webhook, Vercel Cron) — không có cookie đăng nhập.
+  // /api/cron tự kiểm tra CRON_SECRET; webhook chỉ đánh dấu cần sync nên an toàn.
+  "/api/nhanh/webhook", "/api/cron", "/api/ping",
   "/api/lich-di-lam", "/api/cham-cong/nhan-vien", "/api/cham-cong/lock",
   "/api/run-migration-hao-hui", "/api/run-migration-cong-no",
   "/api/run-migration-vai-ncc", "/api/run-migration-booking-schedule",
