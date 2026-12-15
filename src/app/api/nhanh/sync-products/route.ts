@@ -1,9 +1,9 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 
-const prisma = new PrismaClient();
 const APP_ID = "77932";
+let colsEnsured = false;
 
 const SIZES = ["5XL", "4XL", "3XL", "2XL", "XL", "XS", "L", "M", "S"];
 
@@ -95,9 +95,12 @@ export async function POST(): Promise<NextResponse> {
     const nhanhProducts = await fetchAllNhanhProducts(tokenRow.value, bizRow.value);
     const nhanhVariants = nhanhProducts.filter(p => p.code && typeof p.code === "string" && p.parentId && p.parentId > 0 && p.attributes?.length);
 
-    // Thêm cột nếu chưa có
-    await prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTrenDuong" INTEGER NOT NULL DEFAULT 0`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTamGiu" INTEGER NOT NULL DEFAULT 0`);
+    // Thêm cột nếu chưa có (chỉ chạy 1 lần mỗi instance, tránh ALTER TABLE + lock ở mỗi lần sync)
+    if (!colsEnsured) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTrenDuong" INTEGER NOT NULL DEFAULT 0`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "hangTamGiu" INTEGER NOT NULL DEFAULT 0`);
+      colsEnsured = true;
+    }
 
     // Map SKU Nhanh → inventory (exact match)
     interface InvData { remain: number; oneway: number; reserve: number }
@@ -129,10 +132,13 @@ export async function POST(): Promise<NextResponse> {
     const localNoMatch: string[] = [];   // local SKU không tìm được stock Nhanh
     const nhanhNoParent: string[] = [];  // Nhanh variant không có parent local
 
+    // Index SKU variant 1 lần (trước đây dùng .some() trong vòng lặp → O(n×m) rất tốn CPU)
+    const nhanhVariantCodes = new Set(nhanhVariants.map(v => up(v.code)));
+
     // 3. Cập nhật màu + tồn kho cho tất cả local SP đã có
     for (const local of localAll) {
       const color = parseSkuColor(local.sku);
-      const isNhanhVariant = nhanhVariants.some(v => up(v.code) === up(local.sku));
+      const isNhanhVariant = nhanhVariantCodes.has(up(local.sku));
       const sizeWrong = local.size && !isNhanhVariant;
       const colorChanged = color && color !== local.mauSac;
 
