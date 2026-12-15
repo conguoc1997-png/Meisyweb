@@ -14,43 +14,39 @@ export async function GET(req: NextRequest) {
     const dateFilterDT  = from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {};
     const dateFilterKOC = from || to ? { ngayBat:   { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {};
 
-    const [sanPhams, doiTras, bookings] = await Promise.all([
-      prisma.sanPham.findMany(),
-      prisma.doiTra.findMany({ where: dateFilterDT }),
-      prisma.kOCBooking.findMany({ where: dateFilterKOC, include: { koc: true } }),
+    // Tính tổng ở DB thay vì đọc nguyên bảng rồi cộng trong JS (tiết kiệm CPU)
+    const [skuAgg, spSapHet, doiTraGroup, chuaXuLy, tongDoiTra, kocAgg, bookingDangChay, tongBooking, recentDoiTra] = await Promise.all([
+      prisma.sanPham.aggregate({ _count: { _all: true }, _sum: { tonKho: true } }),
+      prisma.sanPham.count({ where: { tonKho: { lte: 5 } } }),
+      prisma.doiTra.groupBy({ by: ["trangThai"], where: dateFilterDT, _count: { _all: true } }),
+      prisma.doiTra.count({ where: { ...dateFilterDT, OR: [{ maVanDon: null }, { maVanDon: "" }] } }),
+      prisma.doiTra.count({ where: dateFilterDT }),
+      prisma.kOCBooking.aggregate({ where: dateFilterKOC, _sum: { chiPhi: true, doanhThu: true } }),
+      prisma.kOCBooking.count({ where: { ...dateFilterKOC, trangThai: "dang_chay" } }),
+      prisma.kOCBooking.count({ where: dateFilterKOC }),
+      // Recent activity (luôn lấy 5 case mới nhất, không lọc ngày)
+      prisma.doiTra.findMany({ take: 5, orderBy: { createdAt: "desc" } }),
     ]);
 
-    const tongSanPham = sanPhams.length;
-    const tongTonKho = sanPhams.reduce((s: number, sp: typeof sanPhams[0]) => s + sp.tonKho, 0);
-    const spSapHet = sanPhams.filter((sp: typeof sanPhams[0]) => sp.tonKho <= 5).length;
-
-    const choXuLy  = doiTras.filter((d: typeof doiTras[0]) => d.trangThai === "cho_xu_ly").length;
-    const dangXuLy = doiTras.filter((d: typeof doiTras[0]) => d.trangThai === "dang_xu_ly").length;
-    const chuaXuLy = doiTras.filter((d: typeof doiTras[0]) => !d.maVanDon).length;
-
-    const tongChiPhiKOC = bookings.reduce((s: number, b: typeof bookings[0]) => s + b.chiPhi, 0);
-    const tongDoanhThuKOC = bookings.reduce((s: number, b: typeof bookings[0]) => s + b.doanhThu, 0);
-    const bookingDangChay = bookings.filter((b: typeof bookings[0]) => b.trangThai === "dang_chay").length;
-
-    // Recent activity (luôn lấy 5 case mới nhất, không lọc ngày)
-    const recentDoiTra = await prisma.doiTra.findMany({
-      take: 5,
-      orderBy: { createdAt: "desc" },
-    });
-
-    // ── Tổng kết theo tháng — luôn dùng toàn bộ dữ liệu (không lọc ngày) ──
-    const [allBookings, allDoiTras] = (from || to)
-      ? await Promise.all([
-          prisma.kOCBooking.findMany(),
-          prisma.doiTra.findMany(),
-        ])
-      : [bookings, doiTras];
+    const tongSanPham = skuAgg._count._all;
+    const tongTonKho = skuAgg._sum.tonKho ?? 0;
+    const countBy = (t: string) => doiTraGroup.find(g => g.trangThai === t)?._count._all ?? 0;
+    const choXuLy  = countBy("cho_xu_ly");
+    const dangXuLy = countBy("dang_xu_ly");
+    const tongChiPhiKOC = kocAgg._sum.chiPhi ?? 0;
+    const tongDoanhThuKOC = kocAgg._sum.doanhThu ?? 0;
 
     const now = new Date();
     const thangList = Array.from({ length: 6 }, (_, i) => {
       const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
       return { label: `T${d.getMonth() + 1}/${d.getFullYear()}`, year: d.getFullYear(), month: d.getMonth() + 1 };
     });
+
+    const windowStart = new Date(thangList[0].year, thangList[0].month - 1, 1);
+    const [allBookings, allDoiTras] = await Promise.all([
+      prisma.kOCBooking.findMany({ where: { ngayBat: { gte: windowStart } }, select: { ngayBat: true, chiPhi: true, doanhThu: true } }),
+      prisma.doiTra.findMany({ where: { createdAt: { gte: windowStart } }, select: { createdAt: true } }),
+    ]);
 
     const thangData = thangList.map(t => {
       const start = new Date(t.year, t.month - 1, 1);
@@ -80,8 +76,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       kho: { tongSanPham, tongTonKho, spSapHet },
-      doiTra: { total: doiTras.length, choXuLy, dangXuLy, chuaXuLy },
-      koc: { tongChiPhiKOC, tongDoanhThuKOC, bookingDangChay, tongBooking: bookings.length },
+      doiTra: { total: tongDoiTra, choXuLy, dangXuLy, chuaXuLy },
+      koc: { tongChiPhiKOC, tongDoanhThuKOC, bookingDangChay, tongBooking },
       recentDoiTra,
       thangData,
     });

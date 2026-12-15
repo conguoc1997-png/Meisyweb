@@ -53,9 +53,11 @@ export default function KenhBanPage() {
 
   useEffect(() => { load(days); }, [days, load]);
 
-  // Tự động cập nhật mỗi 5 phút
+  // Tự động cập nhật mỗi 15 phút, và chỉ khi tab đang hiển thị (tab nền không tốn CPU server)
   useEffect(() => {
-    const timer = setInterval(() => load(days), 5 * 60 * 1000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") load(days);
+    }, 15 * 60 * 1000);
     return () => clearInterval(timer);
   }, [days, load]);
 

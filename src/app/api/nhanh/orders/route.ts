@@ -91,7 +91,22 @@ async function _get(req: NextRequest) {
     const vnMins = nowD.getUTCMinutes();
     const vnSecs = nowD.getUTCSeconds();
     const from = now - vnHours * 3600 - vnMins * 60 - vnSecs;
+    // Cache ngắn 3 phút để nhiều người/nhiều lần mở trang không gọi lại Nhanh liên tục
+    const cacheRow1 = await prisma.appSettings.findUnique({ where: { key: "nhanh_orders_cache_1" } });
+    if (cacheRow1?.value) {
+      try {
+        const cached = JSON.parse(cacheRow1.value);
+        if (Date.now() - cached.fetchedAt < 3 * 60 * 1000) return NextResponse.json({ ...cached.result, cached: true });
+      } catch { /* ignore */ }
+    }
     allOrders = await fetchAllOrders(token, businessId, from, now, 8);
+    const result1 = buildResult(allOrders, days, now);
+    await prisma.appSettings.upsert({
+      where: { key: "nhanh_orders_cache_1" },
+      update: { value: JSON.stringify({ fetchedAt: Date.now(), result: result1 }) },
+      create: { key: "nhanh_orders_cache_1", value: JSON.stringify({ fetchedAt: Date.now(), result: result1 }) },
+    });
+    return NextResponse.json(result1);
   } else {
     // Thử dùng cache từ AppSettings
     const cacheKey = `nhanh_orders_cache_${days}`;
