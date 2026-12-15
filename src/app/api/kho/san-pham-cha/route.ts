@@ -1,8 +1,10 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { once } from "@/lib/once";
 
 async function ensureTables() {
+  return once("san-pham-cha-ddl", async () => {
   // Bảng SP Cha
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "SanPhamCha" (
@@ -17,6 +19,7 @@ async function ensureTables() {
   await prisma.$executeRawUnsafe(`
     ALTER TABLE "SanPham" ADD COLUMN IF NOT EXISTS "spChaId" TEXT
   `);
+  });
 }
 
 export async function GET() {

@@ -1,25 +1,29 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { once } from "@/lib/once";
 import { genMaDoiTra } from "@/lib/utils";
 
 export async function GET() {
   try {
-    // Tạo cột ngayGui nếu chưa có
-    await prisma.$executeRawUnsafe(
-      `ALTER TABLE "DoiTra" ADD COLUMN IF NOT EXISTS "ngayGui" TIMESTAMPTZ`
-    ).catch(() => {});
+    // Chỉ chạy 1 lần mỗi instance (trước đây chạy ALTER TABLE + đọc settings ở MỖI lần tải trang)
+    await once("doi-tra-ddl", async () => {
+      // Tạo cột ngayGui nếu chưa có
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE "DoiTra" ADD COLUMN IF NOT EXISTS "ngayGui" TIMESTAMPTZ`
+      ).catch(() => {});
 
-    // One-time cleanup: xoá backfill ngayGui cũ (chỉ chạy 1 lần)
-    const cleaned = await prisma.appSettings.findUnique({ where: { key: "doi_tra_nguygui_cleaned_v1" } });
-    if (!cleaned) {
-      await prisma.$executeRawUnsafe(`UPDATE "DoiTra" SET "ngayGui" = NULL WHERE "ngayGui" IS NOT NULL`).catch(() => {});
-      await prisma.appSettings.upsert({
-        where: { key: "doi_tra_nguygui_cleaned_v1" },
-        update: { value: new Date().toISOString() },
-        create: { key: "doi_tra_nguygui_cleaned_v1", value: new Date().toISOString() },
-      });
-    }
+      // One-time cleanup: xoá backfill ngayGui cũ (chỉ chạy 1 lần)
+      const cleaned = await prisma.appSettings.findUnique({ where: { key: "doi_tra_nguygui_cleaned_v1" } });
+      if (!cleaned) {
+        await prisma.$executeRawUnsafe(`UPDATE "DoiTra" SET "ngayGui" = NULL WHERE "ngayGui" IS NOT NULL`).catch(() => {});
+        await prisma.appSettings.upsert({
+          where: { key: "doi_tra_nguygui_cleaned_v1" },
+          update: { value: new Date().toISOString() },
+          create: { key: "doi_tra_nguygui_cleaned_v1", value: new Date().toISOString() },
+        });
+      }
+    });
 
     const records = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
       `SELECT *, "ngayGui" FROM "DoiTra" ORDER BY "createdAt" DESC`

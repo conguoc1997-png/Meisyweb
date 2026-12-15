@@ -1,9 +1,11 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { once } from "@/lib/once";
 
 /* Tự tạo bảng VaiLog nếu chưa có */
 async function ensureTable() {
+  return once("vai-log-ddl", async () => {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "VaiLog" (
       id          TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -27,6 +29,7 @@ async function ensureTable() {
   await prisma.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS "VaiLog_createdAt_idx" ON "VaiLog"("createdAt" DESC)`
   );
+  });
 }
 
 /**
